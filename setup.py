@@ -18,22 +18,20 @@ setup(name='pipelinewise-tap-mysql',
       ],
       py_modules=['tap_mysql'],
       install_requires=[
-          'pendulum==2.1.2',
-          'pipelinewise-singer-python==1.*',
+          'pendulum==3.3.0',
+          'pipelinewise-singer-python==1.3.0',
           'mysql-replication==1.0.9',
-          'singer-python==5.13.0',
-          'tzlocal==5.1',
+          'tzlocal==5.4.5',
           'PyMySQL==1.1.*',
           'plpygis==0.2.1',
-          'python-dateutil==2.8.*',
-          'six==1.15.*',
-          'packaging==24.0'
+          'python-dateutil==2.9.0.post0',
+          'six==1.17.0',
+          'packaging==26.4'
       ],
       extras_require={
           'test': [
-              'nose==1.3.*',
-              'pylint==2.13.2',
-              'nose-cov==1.6'
+              'pytest>=8,<10',
+              'pytest-cov>=5,<8'
           ]
       },
       entry_points='''

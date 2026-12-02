@@ -1,4 +1,5 @@
 import unittest
+import pytest
 
 from unittest.mock import patch, MagicMock, call
 
@@ -11,6 +12,24 @@ import tap_mysql.connection
 
 
 class TestConnection(unittest.TestCase):
+
+    def test_connection_initializes_without_connecting(self) -> None:
+        """Construct an ordinary connection without opening a socket."""
+        config = {'user': 'unused', 'password': 'unused', 'host': 'unused', 'port': 3306}
+        with patch('pymysql.connections.Connection.__init__', return_value=None) as init:
+            connection = MySQLConnection(config)
+        self.assertTrue(init.call_args.kwargs['defer_connect'])
+        self.assertIsNone(init.call_args.kwargs['ssl'])
+        self.assertEqual(connection.session_sqls, tap_mysql.connection.DEFAULT_SESSION_SQLS)
+
+    def test_internal_hostname_rejected_before_writing_certificates(self) -> None:
+        """Fail closed when a TLS hostname override cannot be honored."""
+        config = {'user': 'unused', 'password': 'unused', 'host': 'unused', 'port': 3306,
+                  'ssl_ca': 'unused', 'ssl_cert': 'unused', 'ssl_key': 'unused',
+                  'internal_hostname': 'different-host'}
+        with patch('builtins.open') as open_mock, pytest.raises(ValueError, match='internal_hostname'):
+            MySQLConnection(config)
+        open_mock.assert_not_called()
 
     @patch('tap_mysql.connection.connect_with_backoff')
     def test_fetch_server_id(self, connect_with_backoff):
