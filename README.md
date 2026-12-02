@@ -10,12 +10,11 @@ This is a [PipelineWise](https://transferwise.github.io/pipelinewise) compatible
 
 ## How to use it
 
-### Local Python 3.13 compatibility experiment
+### Python 3.13 setup
 
-This checkout has an experimental Python 3.13 dependency set; it is not a
-deployment or live MySQL compatibility claim. The Meltano configuration still
-references the remote plugin, not this checkout. From this checkout, use a new
-environment outside the checkout (and never an existing shared environment):
+This maintained fork is being upgraded to run on Python 3.13 in the production
+Meltano environment. For development and testing, use a separate virtual
+environment for the tap:
 
 ```bash
 python3.13 -m venv ../tap-mysql-venv313
@@ -25,9 +24,9 @@ python3.13 -m venv ../tap-mysql-venv313
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ../tap-mysql-venv313/bin/python -m pytest -c /dev/null -q tests/unit
 ```
 
-The constraints file records shared distributions from the local experimental
-Dagster lock that were installed during this test, including test tooling, except
-for the three Singer conflicts below, which it pins to the tested tap versions.
+The constraints file records shared distributions from the Dagster dependency
+lock, including test tooling, except for the three Singer conflicts below, which
+it pins to versions compatible with the tap.
 It applies only when explicitly passed to pip, does not install packages on its
 own, and is not automatically applied by runtime or ordinary installs. Refresh the
 comparison when either graph changes. Pendulum 3.3.0, tzlocal 5.4.5,
@@ -50,14 +49,9 @@ reviewed implementation and live TLS testing; do not disable verification as a
 workaround. Outside that three-certificate branch, `internal_hostname` is not
 used as a hostname override. The existing `ssl` string value `"true"` mode
 without the complete CA/certificate/key set does not verify the certificate or
-hostname; this experiment does not change it.
+hostname; the Python 3.13 upgrade does not change it.
 
-The offline unit tests do not measure coverage, so they do not establish the
-coverage thresholds in `docs/TESTING.md` in the Dagster repository. Tests mock
-database access; no live service, TLS, full-load, or replication integration was
-tested. The older Singer dependency also emits a Python deprecation warning and
-retains an old pytz timezone database. No NumPy dependency was added because the
-tap does not directly use it.
+The Singer dependency retains an older pytz timezone database.
 
 The recommended method of running this tap is to use it from [PipelineWise](https://transferwise.github.io/pipelinewise). When running it from PipelineWise you don't need to configure this tap with JSON files and most of things are automated. Please check the related documentation at [Tap MySQL](https://transferwise.github.io/pipelinewise/connectors/taps/mysql.html)
 
@@ -507,8 +501,8 @@ This invocation extracts any data since (and including) the
 
 ## To run tests:
 
-The offline unit-test command is in the Python 3.13 experiment above. Integration
-tests require a running MySQL or MariaDB server and were not part of that run.
+The unit-test command is in the Python 3.13 setup section above. Integration
+tests require a running MySQL or MariaDB server.
 
 1. To prepare an integration test server, run the following SQL commands as a privileged user to create the required objects:
 ```

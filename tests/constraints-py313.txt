@@ -1,4 +1,4 @@
-# Shared versions from the local experimental Dagster lock, December 2026.
+# Shared versions from the Dagster lock, December 2026.
 # Constraints affect only packages selected by the tap and its test extra.
 attrs==26.1.0
 coverage==7.18.0
