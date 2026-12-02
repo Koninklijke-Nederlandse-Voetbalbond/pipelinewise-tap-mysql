@@ -12,8 +12,6 @@ LOGGER = singer.get_logger()
 
 CONNECT_TIMEOUT_SECONDS = 30
 
-# We need to hold onto this for self-signed SSL
-MATCH_HOSTNAME = ssl.match_hostname
 MARIADB_ENGINE = 'mariadb'
 MYSQL_ENGINE = 'mysql'
 
@@ -69,19 +67,8 @@ def parse_internal_hostname(hostname):
 
 class MySQLConnection(pymysql.connections.Connection):
     def __init__(self, config):
-        # Google Cloud's SSL involves a self-signed certificate. This certificate's
-        # hostname matches the form {instance}:{box}. The hostname displayed in the
-        # Google Cloud UI is of the form {instance}:{region}:{box} which
-        # necessitates the "parse_internal_hostname" function to get the correct
-        # hostname to match.
-        # The "internal_hostname" config variable allows for matching the SSL
-        # against a host that doesn't match the host we are connecting to. In the
-        # case of Google Cloud, we will be connecting to an IP, not the hostname
-        # the SSL certificate expects.
-        # The "ssl.match_hostname" function is patched to check against the
-        # internal hostname rather than the host of the connection. In the event
-        # that the connection fails, the patch is reverted by reassigning the
-        # patched out method to it's original spot.
+        # PyMySQL verifies self.host via SSLContext, not ssl.match_hostname.
+        # Do not silently accept the historical, ineffective hostname override.
 
         args = {
             "user": config["user"],
@@ -104,6 +91,8 @@ class MySQLConnection(pymysql.connections.Connection):
         use_self_signed_ssl = config.get("ssl_ca") and config.get("ssl_cert") and config.get("ssl_key")
 
         if use_self_signed_ssl:
+            if config.get("internal_hostname"):
+                raise ValueError("internal_hostname is not supported with the current PyMySQL TLS implementation")
             LOGGER.info("Using custom certificate authority")
 
             # The SSL module requires files not data, so we have to write out the
@@ -126,11 +115,6 @@ class MySQLConnection(pymysql.connections.Connection):
                 "key": "./key.pem",
                 "check_hostname": config.get("check_hostname", "true")
             }
-
-            # override match hostname for google cloud
-            if config.get("internal_hostname"):
-                parsed_hostname = parse_internal_hostname(config["internal_hostname"])
-                ssl.match_hostname = lambda cert, hostname: MATCH_HOSTNAME(cert, parsed_hostname)# pylint: disable=W1505
 
         super().__init__(defer_connect=True, ssl=ssl_arg, **args)
 

@@ -10,6 +10,49 @@ This is a [PipelineWise](https://transferwise.github.io/pipelinewise) compatible
 
 ## How to use it
 
+### Python 3.13 setup
+
+This maintained fork is being upgraded to run on Python 3.13 in the production
+Meltano environment. For development and testing, use a separate virtual
+environment for the tap:
+
+```bash
+python3.13 -m venv ../tap-mysql-venv313
+../tap-mysql-venv313/bin/python -m pip install pip==26.3
+../tap-mysql-venv313/bin/python -m pip install -c tests/constraints-py313.txt -e '.[test]'
+../tap-mysql-venv313/bin/python -m pip check
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ../tap-mysql-venv313/bin/python -m pytest -c /dev/null -q tests/unit
+```
+
+The constraints file records shared distributions from the Dagster dependency
+lock, including test tooling, except for the three Singer conflicts below, which
+it pins to versions compatible with the tap.
+It applies only when explicitly passed to pip, does not install packages on its
+own, and is not automatically applied by runtime or ordinary installs. Refresh the
+comparison when either graph changes. Pendulum 3.3.0, tzlocal 5.4.5,
+python-dateutil 2.9.0.post0, six 1.17.0, and packaging 26.4 match that lock.
+PipelineWise Singer 1.3.0 requires backoff 1.10.0, jsonschema 3.2.0 and
+pytz <2021 (2020.1 here), conflicting respectively with root versions 2.2.1,
+4.26.0, and 2026.6. A shared environment cannot satisfy both graphs without
+changing Singer's constraints and validating its behavior. Only the PipelineWise
+Singer distribution is installed: installing `singer-python` as well overwrites
+the same `singer` namespace and introduces conflicting transitive pins.
+
+MySQL TIMESTAMP conversion now uses the zoneinfo timezone returned by tzlocal 5,
+preserving the datetime fold at daylight-saving transitions. PyMySQL 1.1 uses
+SSLContext hostname verification rather than `ssl.match_hostname`, removed in
+Python 3.13. When `ssl_ca`, `ssl_cert`, `ssl_key`, and `internal_hostname` are
+all truthy, connection construction raises `ValueError` before writing certificates,
+regardless of `check_hostname`: the former override could not reliably
+alter PyMySQL's hostname verification. A supported override needs a separately
+reviewed implementation and live TLS testing; do not disable verification as a
+workaround. Outside that three-certificate branch, `internal_hostname` is not
+used as a hostname override. The existing `ssl` string value `"true"` mode
+without the complete CA/certificate/key set does not verify the certificate or
+hostname; the Python 3.13 upgrade does not change it.
+
+The Singer dependency retains an older pytz timezone database.
+
 The recommended method of running this tap is to use it from [PipelineWise](https://transferwise.github.io/pipelinewise). When running it from PipelineWise you don't need to configure this tap with JSON files and most of things are automated. Please check the related documentation at [Tap MySQL](https://transferwise.github.io/pipelinewise/connectors/taps/mysql.html)
 
 If you want to run this [Singer Tap](https://singer.io) independently please read further.
@@ -82,7 +125,7 @@ List of config parameters:
 | ssl_cert          | string                        | No       | -                                                                                                                                                                 | for self-signed SSL                                                                                                       |
 | ssl_key           | string                        | No       | -                                                                                                                                                                 | for self-signed SSL                                                                                                       |
 | check_hostname    | string                        | No       | true                                                                                                                                                              | Whether or not to enforce strict host name checking on the SSL certificate
-| internal_hostname | string | No       | -                                                                                                                                                                 | Override match hostname for google cloud                                                                                  |
+| internal_hostname | string | No       | - | Unsupported hostname override: with all of `ssl_ca`, `ssl_cert` and `ssl_key` set, a truthy value raises `ValueError`; otherwise it is not applied. |
 | session_sqls      | List of strings               | No       | ```['SET @@session.time_zone="+0:00"', 'SET @@session.wait_timeout=28800', 'SET @@session.net_read_timeout=3600', 'SET @@session.innodb_lock_wait_timeout=3600']``` | Set session variables dynamically.                                                                                        |
 
 
@@ -458,7 +501,10 @@ This invocation extracts any data since (and including) the
 
 ## To run tests:
 
-1. You'll need to have a running MySQL or MariaDB server to run the tests. Run the following SQL commands as a privileged user to create the required objects:
+The unit-test command is in the Python 3.13 setup section above. Integration
+tests require a running MySQL or MariaDB server.
+
+1. To prepare an integration test server, run the following SQL commands as a privileged user to create the required objects:
 ```
 CREATE USER <mysql-user> IDENTIFIED BY '<mysql-password>';
 CREATE DATABASE tap_mysql_test;
@@ -485,19 +531,22 @@ pip install --upgrade pip
 pip install .[test]
 ```
 
-4. To run tests:
+4. To run unit tests:
 ```bash
-nosetests -c .noserc tests
+python -m pytest -c /dev/null -q tests/unit
 ```
+
+The integration suite requires separate service configuration and validation.
 
 ### To run pylint:
 
-1. Install python dependencies and run python linter
+1. Install the linter separately; it is not included in this checkout's test extra.
 ```
   python3 -m venv venv
   . venv/bin/activate
   pip install --upgrade pip
   pip install .[test]
+  pip install pylint
   pylint --rcfile .pylintrc tap_mysql
 ```
 
