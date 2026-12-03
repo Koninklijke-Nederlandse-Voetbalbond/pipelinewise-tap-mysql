@@ -35,6 +35,19 @@ def test_binlog_timestamp_zoneinfo_preserves_dst_fold(fold: int, expected: str) 
     assert record.record['updated'] == expected
 
 
+def test_delete_timestamp_is_utc() -> None:
+    """Emit delete timestamps as timezone-aware UTC without deprecated APIs."""
+    event = MagicMock(timestamp=0, rows=[{'values': {'updated': 'value'}}])
+    entry = catalog()
+    binlog.add_automatic_properties(entry, ['updated'])
+    with patch.object(binlog, 'get_db_column_types', return_value={}), \
+            patch.object(binlog.singer, 'write_message') as write_message:
+        count = binlog.handle_delete_rows_event(
+            event, entry, {}, ['updated', binlog.SDC_DELETED_AT], 0, None)
+    assert count == 1
+    assert write_message.call_args.args[0].record[binlog.SDC_DELETED_AT] == '1970-01-01T00:00:00+00:00'
+
+
 def test_incremental_timestamp_bookmark_is_parsed_for_query() -> None:
     """Resume a timestamp bookmark using a PyMySQL-compatible Pendulum value."""
     state = {'bookmarks': {'stream': {'replication_key': 'updated',
