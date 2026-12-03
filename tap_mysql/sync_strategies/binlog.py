@@ -227,7 +227,7 @@ def row_to_singer_record(catalog_entry, version, db_column_map, row, time_extrac
                 # this should convert time column into 'HH:MM:SS' formatted string
                 row_to_persist[column_name] = str(val)
             else:
-                timedelta_from_epoch = datetime.datetime.utcfromtimestamp(0) + val
+                timedelta_from_epoch = datetime.datetime(1970, 1, 1) + val
                 row_to_persist[column_name] = timedelta_from_epoch.isoformat() + '+00:00'
 
         elif db_column_type == FIELD_TYPE.JSON:
@@ -521,8 +521,7 @@ def handle_delete_rows_event(event, catalog_entry, state, columns, rows_saved, t
     stream_version = common.get_stream_version(catalog_entry.tap_stream_id, state)
     db_column_types = get_db_column_types(event)
 
-    event_ts = datetime.datetime.utcfromtimestamp(event.timestamp) \
-        .replace(tzinfo=pytz.UTC).isoformat()
+    event_ts = datetime.datetime.fromtimestamp(event.timestamp, tz=datetime.timezone.utc).isoformat()
 
     for row in event.rows:
         vals = row['values']
